@@ -1,0 +1,2 @@
+Speaker 1: Hey there! This is VibeVoice speaking on my Mac.
+It’s generating real speech now, not just a sine beep.

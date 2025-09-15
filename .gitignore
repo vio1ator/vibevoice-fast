@@ -1,0 +1,15 @@
+# Python/venv
+.venv/
+__pycache__/
+
+# Artifacts
+out/
+out.wav
+models/
+*.mlmodel
+
+# Misc
+.DS_Store
+
+
+external/
