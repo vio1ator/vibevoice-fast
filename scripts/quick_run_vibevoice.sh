@@ -12,7 +12,8 @@ MODEL_ID="microsoft/VibeVoice-1.5B"
 TXT_PATH="my_script.txt"
 SPEAKERS="Alice"
 DEVICE="mps"
-USE_MLX=1
+# MLX LLM swap is deprecated; default off
+USE_MLX=0
 MLX_PATH="models/qwen2.5-1.5b-mlx4"
 PREFETCH=0
 # Defaults: fast path on Apple GPU
@@ -25,8 +26,7 @@ USE_COREML_AUTO=1
 usage() {
   cat <<USAGE
 Usage: $0 [--prefetch] [--speakers "Alice"] [--text PATH] [--device mps] \
-          [--steps N] [--mps-fp16] [--no-mlx] [--mlx-path DIR] \
-          [--no-coreml] [--coreml-path PATH]
+          [--steps N] [--mps-fp16] [--no-coreml] [--coreml-path PATH]
 
 Examples:
   $0 --prefetch --steps 8 --speakers "Alice"

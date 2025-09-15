@@ -1,40 +1,33 @@
-# VibeVoice Mac Quantized Pipeline (Max-Speed Split)
+# VibeVoice Mac Inference (MPS FP16 + Core ML)
 
-This project sets up a Mac-optimized pipeline for VibeVoice-like speech generation:
-- LLM (Qwen-2.5-1.5B) quantized to 4-bit with MLX
-- Diffusion head + σ-VAE decoder in FP16 on PyTorch MPS
-- DiSA step annealing + DPM-Solver++ for fewer diffusion steps
-- Runnable demo + tiny benchmarks
+This repo focuses on fast local inference for VibeVoice on Apple silicon using:
+- PyTorch MPS in 16‑bit (FP16) for the diffusion pipeline
+- Optional Core ML decoder acceleration for extra speed
+- Helper script to bootstrap the community VibeVoice fork and run demos
 
-## Quickstart
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -U mlx mlx-lm transformers huggingface_hub safetensors
-pip install -U torch torchvision torchaudio coremltools
-./scripts/convert_qwen_to_mlx.sh
-python run_demo.py
-```
+Note: MLX/4‑bit LLM integration has been deprecated in this repo. The recommended path is MPS FP16 with optional Core ML decoder.
 
-## Quick Local Run (M-series Macs)
-The following uses a community fork of the VibeVoice repo and the public model card from Hugging Face to run the official demo on Apple GPU (MPS).
+## Quick Local Run (M‑series Macs)
+Run the official VibeVoice demo on Apple GPU (MPS) with optional Core ML decoder.
 
-1) Create a venv & install basics
+1) Create a venv and install basics
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -U pip setuptools wheel
+python -m pip install -U torch torchvision torchaudio coremltools huggingface_hub
 ```
 
-2) Grab the community fork (official repo reportedly disabled as of Sept 5, 2025)
+2) Clone the community fork (official repo was disabled as of Sept 2025)
 ```bash
 git clone https://github.com/rsxdalv/VibeVoice.git
 cd VibeVoice
 pip install -e .
+cd -
 ```
 
-3) Prefetch model weights from Hugging Face
+3) Prefetch model weights from Hugging Face (optional)
 ```bash
-pip install -U huggingface_hub
-huggingface-cli download microsoft/VibeVoice-1.5B --repo-type model
+huggingface-cli download microsoft/VibeVoice-1.5B --repo-type model || true
 ```
 
 4) Optional: give MPS more headroom
@@ -52,7 +45,7 @@ TXT
 
 6) Run inference on Apple GPU (MPS)
 ```bash
-python demo/inference_from_file.py \
+python external/VibeVoice/demo/inference_from_file.py \
   --device mps \
   --model_path microsoft/VibeVoice-1.5B \
   --txt_path my_script.txt \
@@ -61,14 +54,14 @@ python demo/inference_from_file.py \
   --inference_steps 10
 ```
 
-Multi-speaker example
+Multi‑speaker example
 ```bash
 cat > convo.txt << 'TXT'
 Speaker 1: Welcome to our tiny podcast!
 Speaker 2: Glad to be here—let’s make some audio.
 TXT
 
-python demo/inference_from_file.py \
+python external/VibeVoice/demo/inference_from_file.py \
   --device mps \
   --model_path microsoft/VibeVoice-1.5B \
   --txt_path convo.txt \
@@ -76,14 +69,14 @@ python demo/inference_from_file.py \
   --output_dir out
 ```
 
-Tip: names map in order, e.g., Speaker 1→Andrew, Speaker 2→Ava.
+Tip: names map in order (Speaker 1→Andrew, Speaker 2→Ava).
 
 ## Speed Modes (Apple GPU)
 
-- Fast on M‑series without extra setup:
+- Fast on M‑series (no extra setup):
   - `--inference_steps 6 --mps_fp16` → ~17.3s to generate ~8.0s audio (RTF ≈ 2.2×)
   - `--inference_steps 8 --mps_fp16` → ~19.7s for ~6.5s audio (RTF ≈ 3.0×)
-- Even faster with Core ML decoder (optional):
+- Faster with Core ML decoder (optional):
   - Export once: `python scripts/export_decoder_coreml.py --out models/ac_decoder.mlpackage --seq 1`
   - Run: add `--coreml_decoder models/ac_decoder.mlpackage`
   - Example: `--inference_steps 6 --mps_fp16 --coreml_decoder models/ac_decoder.mlpackage` → ~14.0s for ~8.1s audio (RTF ≈ 1.7×)
@@ -92,7 +85,7 @@ Tip: names map in order, e.g., Speaker 1→Andrew, Speaker 2→Ava.
 
 Recommended command (one‑liner):
 ```bash
-python demo/inference_from_file.py \
+python external/VibeVoice/demo/inference_from_file.py \
   --device mps \
   --model_path microsoft/VibeVoice-1.5B \
   --txt_path my_script.txt \
@@ -107,9 +100,9 @@ Tuning flags (advanced):
 - `--karras`: use Karras sigmas (helps few‑step quality).
 - `--timestep_spacing {linspace,leading,trailing}`: experiment with step schedules.
 
-## Convenience script
+## Convenience Script
 
-Use the helper to clone the community fork, install it, prefetch weights (optional), and run:
+Use the helper to clone the fork, install it, prefetch weights (optional), and run:
 ```bash
 ./scripts/quick_run_vibevoice.sh --prefetch --speakers "Alice" --steps 6 --mps-fp16
 # With Core ML decoder (after export):
@@ -128,9 +121,11 @@ python external/VibeVoice/demo/inference_from_file.py \
 Flags:
 - `--steps N` sets diffusion steps.
 - `--mps-fp16` enables half precision on Apple GPU.
-- `--no-mlx` runs without the experimental MLX LLM swap.
-- `--mlx-path DIR` and `--no-mlx`/default toggle the experimental MLX LLM backend.
+- `--no-coreml` disables auto‑use of a local Core ML decoder if present.
+- `--coreml-path PATH` overrides decoder path.
 
-## MLX 4‑bit LLM (experimental)
+## Notes
 
-This repo includes an experimental path to swap the language model (Qwen‑2.5‑1.5B) to an MLX 4‑bit backend on Apple silicon. The wiring is in place (`--use_mlx_lm --mlx_lm_path <dir>`), but full end‑to‑end enablement is pending a small generator tweak to avoid large temporary GPU buffers. For now, prefer the MPS FP16 fast mode above for best real‑time performance.
+- MLX support is deprecated in this repo; current guidance is MPS FP16 with optional Core ML decoder.
+- Local artifacts and models are ignored by Git (`.venv/`, `models/`, `out/`, etc.). Use Git LFS if you plan to commit large binaries.
+
